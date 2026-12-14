@@ -44,6 +44,10 @@ APPS: tuple[PluginApp, ...] = (
     ),
     PluginApp("FOLIO Authority Deletes Upload", "FOLIO", "/delete_authority_records"),
     PluginApp("Google Scanning Upload", "FOLIO", "/google_scanning"),
+    PluginApp("Inventory Loader", "FOLIO", "/inventory_loader"),
+    PluginApp("Invoice Loader", "FOLIO", "/invoice_loader"),
+    PluginApp("Invoice Loader (Approvals)", "FOLIO", "/invoice_loader_approvals"),
+    PluginApp("License Terms Loader", "FOLIO", "/license_terms_loader"),
     PluginApp("Orafin Feeder-files and Reports", "FOLIO", "/orafin"),
     PluginApp("SDR Missing Barcodes Reports", "FOLIO", "/sdr"),
     # Named "Dashboard" because it reads under a "Vendor Management" menu, which is

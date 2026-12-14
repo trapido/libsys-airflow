@@ -1,0 +1,31 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}License Terms Loader{% endblock %}
+{% block step_number %}1{% endblock %}
+{% block wizard_subtitle %}Upload one license's checklist tab. You choose the license and see every term before anything is saved in FOLIO.{% endblock %}
+
+{% block wizard_body %}
+<div class="panel">
+  <h2>Upload the checklist tab:</h2>
+
+  {% if message %}
+  <div class="alert alert-error">{{ message }}</div>
+  {% endif %}
+
+  <form id="upload-form" enctype="multipart/form-data" method="POST" action="review">
+    {{ csrf_field(request) }}
+    <div class="form-row">
+      <label for="upload_file">CSV file (.csv)</label>
+      <input type="file" id="upload_file" name="upload_file" accept=".csv,text/csv" required>
+    </div>
+  </form>
+  <p class="hint">In the License Terms Checklist, open the license's tab, then choose
+    <strong>File → Download → Comma-separated values (.csv)</strong>. The terms start on row 4;
+    everything from &ldquo;Licensing Notes:&rdquo; on is ignored.</p>
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+  <span class="btn disabled" aria-disabled="true">Previous</span>
+  <button type="submit" form="upload-form" class="btn">Next Step</button>
+{% endblock %}

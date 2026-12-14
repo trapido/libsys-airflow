@@ -1,0 +1,50 @@
+{
+  "id": "92a526a5-19ea-43a9-9a76-40f616f68ae0",
+  "downloadTime": "2026-05-03T00:59:59.225+00:00",
+  "release": "5.1",
+  "reportName": "TR",
+  "yearMonth": "2025-01",
+  "providerId": "fc28d14c-c205-4efb-bbf2-0eb94425879d",
+  "report": {
+    "Report_Header": {"Release": "5.1", "Report_ID": "TR"},
+    "Report_Items": [
+      {
+        "Title": "ACM / IMS Journal of Data Science",
+        "Item_ID": {"DOI": "10.1145/jds", "Online_ISSN": "2831-3194", "Proprietary": "acm:jds"},
+        "Platform": "acm",
+        "Publisher": "Association for Computing Machinery",
+        "Publisher_ID": {"Proprietary": ["acm:PUB27"]},
+        "Attribute_Performance": [
+          {"YOP": "2024", "Data_Type": "Journal", "Access_Type": "Open", "Access_Method": "Regular",
+           "Performance": {
+             "Total_Item_Requests": {"2025-01": 42},
+             "Unique_Item_Requests": {"2025-01": 34},
+             "Total_Item_Investigations": {"2025-01": 43},
+             "Unique_Item_Investigations": {"2025-01": 35}
+           }}
+        ]
+      },
+      {
+        "Title": "ACM Computing Surveys",
+        "Item_ID": {"DOI": "10.1145/CSUR", "Print_ISSN": "0360-0300", "Online_ISSN": "1557-7341", "Proprietary": "acm:csur"},
+        "Platform": "acm",
+        "Publisher": "Association for Computing Machinery",
+        "Publisher_ID": {"Proprietary": ["acm:PUB27"]},
+        "Attribute_Performance": [
+          {"YOP": "1991", "Data_Type": "Journal", "Access_Type": "Controlled", "Access_Method": "Regular",
+           "Performance": {
+             "Total_Item_Requests": {"2025-01": 2},
+             "Unique_Item_Requests": {"2025-01": 2},
+             "Total_Item_Investigations": {"2025-01": 5},
+             "Unique_Item_Investigations": {"2025-01": 5}
+           }},
+          {"YOP": "2013", "Data_Type": "Journal", "Access_Type": "Open", "Access_Method": "Regular",
+           "Performance": {
+             "Total_Item_Investigations": {"2025-01": 3},
+             "Unique_Item_Investigations": {"2025-01": 2}
+           }}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}Invoice Loader{% endblock %}
+{% block step_number %}1{% endblock %}
+{% block wizard_subtitle %}Upload a vendor's PDF invoice for orders that already exist in FOLIO. Each line is matched to its order before anything is created.{% endblock %}
+
+{% block wizard_body %}
+<div class="panel">
+  <h2>Upload the invoice:</h2>
+  {% if message %}<div class="alert alert-error">{{ message }}</div>{% endif %}
+  <form id="upload-form" enctype="multipart/form-data" method="POST" action="read">
+    {{ csrf_field(request) }}
+    <div class="form-row">
+      <label for="upload_file">PDF invoice (.pdf)</label>
+      <input type="file" id="upload_file" name="upload_file" accept=".pdf,application/pdf" required>
+    </div>
+    <div class="form-row">
+      <label for="reader">How should it be read?</label>
+      <select id="reader" name="reader" required>
+        <option value="" {% if not reader %}selected{% endif %} disabled>Choose the vendor…</option>
+        {% for value, label in choices %}<option value="{{ value }}" {% if value == reader %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+  </form>
+  <p class="hint">A vendor's own reader reads the PDF's text here, with no AI. Scanned invoices
+    and other vendors are sent to Claude, an external AI service, which can take a minute.
+    Only the order number, quantity and price of each line are read. Shipping and postage are
+    not read: add them to the invoice in FOLIO.</p>
+  <p id="wait-message" hidden>Reading the invoice and matching its lines in FOLIO. Please keep this page open.</p>
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+  <span class="btn disabled" aria-disabled="true">Previous</span>
+  <button type="submit" form="upload-form" class="btn">Next Step</button>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const uploadForm = document.getElementById("upload-form");
+  const next = document.querySelector('button[form="upload-form"]');
+  // Choose the vendor from the file name: GANNANDO-9999_5392.pdf -> GANNANDO-9999-SUL
+  const reader = document.getElementById("reader");
+  document.getElementById("upload_file").addEventListener("change", (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    let code = file.name.split("_")[0].toUpperCase();
+    if (!code.endsWith("-SUL")) code += "-SUL";
+    const known = [...reader.options].some((o) => o.value === code);
+    reader.value = known ? code : "claude";
+  });
+  uploadForm.addEventListener("submit", () => {
+    next.disabled = true;
+    next.textContent = "Reading...";
+    document.getElementById("wait-message").hidden = false;
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) { next.disabled = false; next.textContent = "Next Step"; document.getElementById("wait-message").hidden = true; }
+  });
+</script>
+{% endblock %}

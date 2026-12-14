@@ -1,0 +1,47 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}License Terms Loader: saved{% endblock %}
+{% block step_number %}3{% endblock %}
+{% block wizard_subtitle %}The terms were saved in FOLIO.{% endblock %}
+
+{% block page_head %}
+<style>
+  .done { color: #1b6b2f; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block wizard_class %}wide{% endblock %}
+
+{% block wizard_body %}
+<div class="panel">
+  <p class="done">Saved {{ saved | length }} term(s) in {{ license_name }}.
+    {% if license_link %}<a href="{{ license_link }}" target="_blank" rel="noopener">Open the license in FOLIO</a>{% endif %}</p>
+
+  <h2>What was written</h2>
+  <table class="wizard-table">
+    <thead><tr><th>Term</th><th>Value</th><th>Note</th></tr></thead>
+    <tbody>
+      {% for t in saved %}
+      <tr><td>{{ t.term }}</td><td>{{ t.value }}</td><td>{{ t.note }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if not_saved %}
+  <h2 style="margin-top:1.5rem">Not saved</h2>
+  <table class="wizard-table">
+    <thead><tr><th>Term</th><th>Value</th><th>Why</th></tr></thead>
+    <tbody>
+      {% for t in not_saved %}
+      <tr><td>{{ t.term }}</td><td>{{ t.value }}</td><td>{{ t.reason }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+  <span></span>
+  <a class="btn" href="./">Upload another tab</a>
+{% endblock %}

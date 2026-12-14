@@ -1,0 +1,25 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}Invoice Loader: created{% endblock %}
+{% block step_number %}3{% endblock %}
+{% block wizard_subtitle %}The invoice was created in FOLIO and left Open.{% endblock %}
+{% block wizard_class %}wide{% endblock %}
+
+{% block wizard_body %}
+<div class="panel">
+  <p style="color:#1b6b2f;font-weight:600">Invoice {{ header.invoiceNumber }} from {{ header.vendorCode }} ({{ header.currency }}){% if folio_invoice_no %}, FOLIO invoice {{ folio_invoice_no }}{% endif %}, with {{ lines | length }} line(s).
+    {% if invoice_link %}<a href="{{ invoice_link }}" target="_blank" rel="noopener">Open the invoice in FOLIO</a>{% endif %}</p>
+  <p>Add shipping, postage and other charges to it in FOLIO, then approve it there.</p>
+  <table class="wizard-table">
+    <thead><tr><th>PO line</th><th>Title</th><th>Qty</th><th>Price</th><th>Fund</th></tr></thead>
+    <tbody>
+      {% for line in lines %}<tr><td>{{ line.match.polNumber }}</td><td>{{ line.match.title or line.title }}</td><td>{{ line.quantity }}</td><td>{{ line.price }}</td><td>{{ line.fundCode or (line.match.funds | join(", ")) }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+  <span></span>
+  <a class="btn" href="./">Match another invoice</a>
+{% endblock %}

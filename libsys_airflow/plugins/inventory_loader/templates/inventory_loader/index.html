@@ -1,0 +1,68 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}Inventory Loader{% endblock %}
+{% block step_number %}1{% endblock %}
+{% block wizard_subtitle %}Upload the spreadsheet. You will review every row before anything is created in FOLIO.{% endblock %}
+
+{% block wizard_body %}
+<div class="panel">
+  <h2>Upload spreadsheet:</h2>
+
+  {% if message %}
+  <div class="alert-message">{{ message }}</div>
+  {% endif %}
+
+  {% if problems %}
+  <div class="alert alert-error">
+    <strong>FOLIO preflight check failed. Nothing can be loaded until this is fixed (see mappings.py):</strong>
+    <ul>
+      {% for problem in problems %}<li>{{ problem }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <form id="upload-form" enctype="multipart/form-data" method="POST" action="review">
+    {{ csrf_field(request) }}
+    <div class="form-row">
+      <label for="upload_file">Excel file (.xlsx), sheet named "Questions"</label>
+      <input type="file" id="upload_file" name="upload_file" accept=".xlsx" required>
+    </div>
+  </form>
+  <p class="hint">Start from the
+    <a href="https://docs.google.com/spreadsheets/d/1IEtd_10jsEObn4ISy6tyWMh1WupgsgSWmHvjIUVn_Kk/edit?usp=sharing" target="_blank" rel="noopener">spreadsheet template</a>
+    (opens in Google Sheets): make a copy, fill in the &ldquo;Questions&rdquo; sheet, then download it as
+    <strong>File &rarr; Download &rarr; Microsoft Excel (.xlsx)</strong>.</p>
+  <p id="wait-message" hidden>Reading the spreadsheet and loading FOLIO data. This can take a little while for a large file; please keep this page open.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+  <span class="btn disabled" aria-disabled="true">Previous</span>
+  {% if problems %}
+  <span class="btn disabled" aria-disabled="true">Next Step</span>
+  {% else %}
+  <button type="submit" form="upload-form" class="btn">Next Step</button>
+  {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const uploadForm = document.getElementById("upload-form");
+  if (uploadForm) {
+    const next = document.querySelector('button[form="upload-form"]');
+    uploadForm.addEventListener("submit", () => {
+      next.disabled = true;
+      next.textContent = "Reading file...";
+      document.getElementById("wait-message").hidden = false;
+    });
+    // coming back with the browser's Back button must not leave the button stuck
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) {
+        next.disabled = false;
+        next.textContent = "Next Step";
+        document.getElementById("wait-message").hidden = true;
+      }
+    });
+  }
+</script>
+{% endblock %}

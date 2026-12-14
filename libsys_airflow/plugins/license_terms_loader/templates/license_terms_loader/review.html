@@ -1,0 +1,135 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}License Terms Loader: review{% endblock %}
+{% block step_number %}2{% endblock %}
+{% block wizard_subtitle %}Choose the license, check the terms, then save them in FOLIO.{% endblock %}
+
+{% block page_head %}
+<style>
+  .license-box { position: relative; max-width: 640px; }
+  .license-box input[type="text"] { width: 100%; box-sizing: border-box; padding: 0.6rem; font: inherit; }
+  .license-list { position: absolute; z-index: 10; left: 0; right: 0; margin: 2px 0 0; padding: 0;
+    list-style: none; background: #fff; border: 1px solid #ccc; border-radius: 4px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15); max-height: 320px; overflow-y: auto; }
+  .license-list li { padding: 0.5rem 0.75rem; cursor: pointer; }
+  .license-list li:hover, .license-list li[aria-selected="true"] { background: #eef5fb; }
+  .license-list .status { color: #777; font-size: 0.85rem; margin-left: 0.5rem; }
+  .license-list .note { color: #777; cursor: default; }
+  .chosen { margin-top: 0.5rem; color: #0a5ca8; font-weight: 600; }
+  tr.not-saved td { color: #888; }
+  .reason { color: #a15c00; }
+  .alert-error { color: #a40000; font-weight: 600; margin-bottom: 1rem; }
+</style>
+{% endblock %}
+
+{% block wizard_class %}wide{% endblock %}
+
+{% block wizard_body %}
+<div class="panel">
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  <form id="save-form" method="POST" action="save">
+    {{ csrf_field(request) }}
+    <input type="hidden" name="csv" value="{{ csv }}">
+    <input type="hidden" name="filename" value="{{ filename }}">
+    <input type="hidden" name="license_id" id="license_id" value="">
+
+    <h2>License</h2>
+    <div class="license-box">
+      <label for="license_search">Search FOLIO licenses by name, or paste the license's FOLIO link</label>
+      <input type="text" id="license_search" name="license_search" autocomplete="off"
+             value="{{ license_search or search_hint }}" role="combobox" aria-expanded="false">
+      <ul class="license-list" id="license-list" role="listbox" hidden></ul>
+      <div class="chosen" id="chosen" hidden></div>
+    </div>
+  </form>
+
+  <h2 style="margin-top:1.5rem">Terms from {{ filename }}</h2>
+  <p>{{ saved_count }} of {{ terms | length }} will be saved. Each replaces that term in the license; the license's other terms stay as they are.</p>
+  <table class="wizard-table">
+    <thead><tr><th>Row</th><th>Term</th><th>Value</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+      {% for t in terms %}
+      <tr class="{{ 'saved' if t.saved else 'not-saved' }}">
+        <td>{{ t.row }}</td><td>{{ t.term }}</td><td>{{ t.value }}</td><td>{{ t.note }}</td>
+        <td>{% if t.saved %}will be saved{% else %}<span class="reason">not saved: {{ t.reason }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+  <a class="btn-outline" href="./">Previous</a>
+  <button type="submit" form="save-form" class="btn" id="save-button">Save {{ saved_count }} term(s) in FOLIO</button>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // The license box searches FOLIO as staff type (GET suggest?q=...). Choosing a license
+  // fills the hidden license_id; a pasted FOLIO link or UUID also works without choosing.
+  (function () {
+    const box = document.getElementById("license_search");
+    const list = document.getElementById("license-list");
+    const hidden = document.getElementById("license_id");
+    const chosen = document.getElementById("chosen");
+    let timer = null, latest = 0;
+
+    function choose(item) {
+      hidden.value = item.id;
+      box.value = item.name;
+      chosen.textContent = "Saving to: " + item.name;
+      chosen.hidden = false;
+      list.hidden = true;
+      box.setAttribute("aria-expanded", "false");
+    }
+
+    function show(data) {
+      list.textContent = "";
+      const items = data.matches || [];
+      if (!items.length) {
+        const li = document.createElement("li");
+        li.className = "note";
+        li.textContent = data.problem || "No license matches. Try fewer words.";
+        list.appendChild(li);
+      }
+      items.forEach(function (item) {
+        const li = document.createElement("li");
+        li.setAttribute("role", "option");
+        li.textContent = item.name;
+        if (item.status) {
+          const s = document.createElement("span");
+          s.className = "status";
+          s.textContent = item.status;
+          li.appendChild(s);
+        }
+        li.addEventListener("mousedown", function (event) { event.preventDefault(); choose(item); });
+        list.appendChild(li);
+      });
+      list.hidden = false;
+      box.setAttribute("aria-expanded", "true");
+    }
+
+    function search() {
+      const mine = ++latest;
+      fetch("suggest?q=" + encodeURIComponent(box.value.trim()))
+        .then(function (r) { return r.json(); })
+        .then(function (data) { if (mine === latest && document.activeElement === box) { show(data); } })
+        .catch(function () {});
+    }
+
+    box.addEventListener("input", function () {
+      hidden.value = "";  // typing again means the earlier choice no longer applies
+      chosen.hidden = true;
+      clearTimeout(timer);
+      timer = setTimeout(search, 200);
+    });
+    box.addEventListener("focus", search);
+    box.addEventListener("blur", function () { list.hidden = true; box.setAttribute("aria-expanded", "false"); });
+    box.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); }  // Enter must not save
+    });
+  })();
+</script>
+{% endblock %}

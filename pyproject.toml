@@ -48,6 +48,10 @@ apache-airflow-providers-ftp = "^3.13.2"
 apache-airflow-providers-keycloak = "^0.10.0"
 apache-airflow-client = "^3.2.0"
 fastapi-csrf-protect = "^1.0.7"
+# Invoice Loader (Approvals) plugin: reads .xlsx invoices, and sends PDF invoices to Claude.
+openpyxl = "^3.1.5"
+anthropic = ">=1.15,<2"
+pdfplumber = "^0.11"  # Invoice Loader: text of vendor PDF invoices
 
 
 [tool.poetry.group.test.dependencies]

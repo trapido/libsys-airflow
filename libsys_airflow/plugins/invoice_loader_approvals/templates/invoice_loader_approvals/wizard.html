@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block head_title %}Invoice Loader (Approvals){% endblock %}
+
+{% block extra_head %}
+  <style>
+    /* Layout modeled on a top-stepper wizard: a white card centred on a blue page, the
+       step navigation along the top of the card, the form panel below it. */
+    :root { --navy: #0f1f46; --navy-deep: #091433; --sky: #bee3fc; --muted: #8a93a6;
+            --label: #2f3b57;  /* form field labels and table headings: stronger than --muted */
+            --line: #d9dde7; --circle: 56px; }
+
+    html { background: var(--navy-deep); scroll-padding-bottom: 6rem; }  /* the pinned bar must not hide what is scrolled to */
+    body { margin: 0; min-height: 100vh; background-attachment: fixed;
+           background:
+             radial-gradient(90% 60% at 0% 100%, rgba(66, 122, 190, 0.55), transparent 60%),
+             radial-gradient(70% 50% at 100% 0%, rgba(40, 70, 140, 0.45), transparent 70%),
+             linear-gradient(170deg, var(--navy-deep), var(--navy)); }
+    body .plugin-nav { margin-bottom: 0; }  /* the shared bar sits flush on top of the blue */
+
+    .wz-page { padding: 2.2rem 1rem 3rem; }
+    /* The card uses the whole window, up to 1880px, so a review line fits on one row. */
+    .wz-card { background: #fff; border-radius: 14px; max-width: 1880px; margin: 0 auto;
+               padding: 2.2rem 1.6rem 2rem; box-shadow: 0 18px 50px rgba(5, 12, 40, 0.45); }
+    .wz-head { text-align: center; }
+    .wz-head h1 { margin: 0; font-size: 2rem; font-weight: 700; color: var(--navy); }
+    .wz-sub { margin: 0.5rem auto 0; max-width: 1000px; color: var(--muted); }  /* centred, short lines read better */
+
+    .wz-steps { margin: 1.8rem 0 2rem; }
+    .wz-steps ol { list-style: none; margin: 0; padding: 0; display: grid; }
+    .wz-steps li { position: relative; text-align: center; }
+    /* The line into each step, from the middle of the one before: filled once reached. */
+    .wz-steps li + li::before { content: ""; position: absolute; z-index: 0; right: 50%; width: 100%;
+                                top: calc(var(--circle) / 2 - 1px); height: 2px; background: var(--line); }
+    .wz-steps li.done + li::before { background: var(--navy); }
+    .wz-steps li > a, .wz-steps li > .wz-row { position: relative; z-index: 1; display: flex;
+                       flex-direction: column; align-items: center; gap: 0.6rem; padding: 0 0.4rem;
+                       color: inherit; text-decoration: none; }
+    .wz-steps li > a:hover .wz-label strong { text-decoration: underline; }
+    .wz-num { width: var(--circle); height: var(--circle); border-radius: 50%; display: flex;
+              align-items: center; justify-content: center; color: #fff; background: #d3d8e3; }
+    .wz-steps li.done .wz-num { background: var(--navy); }
+    .wz-steps li.current .wz-num { background: linear-gradient(135deg, #3b6fd1, var(--navy));
+                                   box-shadow: 0 6px 16px rgba(15, 31, 70, 0.4); }
+    .wz-label small { display: block; font-size: 0.7rem; letter-spacing: 0.08em; color: var(--muted); }
+    .wz-label strong { font-size: 1rem; font-weight: 500; color: var(--muted); }
+    .wz-steps li.current .wz-label strong { color: var(--navy); font-weight: 700; }
+    .wz-steps li.done .wz-label strong { color: var(--label); }
+
+    .wz-content { display: flex; flex-direction: column; min-width: 0; padding: 1.8rem 2rem 1.2rem;
+                  border: 1px solid #edf0f6; border-radius: 10px; box-shadow: 0 2px 12px rgba(15, 31, 70, 0.07); }
+    .wz-content form { display: flex; flex-direction: column; flex: 1; }
+    .wz-content label { color: var(--label); font-size: 0.85rem; font-weight: 500; margin-top: 1rem; }
+    /* Every box looks the same: text inputs, the wrapping text boxes on the review screen, and
+       dropdowns. :where() keeps this rule weak, so the review table can make its boxes smaller. */
+    .wz-content :where(input:not([type="radio"]):not([type="checkbox"]):not([type="file"]):not([type="hidden"]), textarea, select) {
+      width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 7px; padding: 0.7rem 0.8rem;
+      font: inherit; color: var(--navy); background: #fff; }
+    .wz-content :where(input, textarea, select):focus { outline: 2px solid var(--sky); border-color: var(--navy); }
+    .wz-content input[type="file"] { padding: 0.9rem 0; color: var(--navy); }
+    .wz-hint { color: var(--muted); font-size: 0.8rem; margin-top: 0.3rem; }
+    /* Six equal columns across the whole card, so fields on different rows line up.
+       Fewer columns on smaller screens (see the media queries at the end). */
+    .wz-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 1.5rem; }
+    /* Review, the whole order: selector and currency hold three letters, so they are narrow;
+       the second administrative note (a long path) gets most of its row. */
+    .wz-order-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem 5.5rem minmax(0, 1.6fr); }
+    .wz-notes-row { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+    .wz-footer { display: flex; flex-direction: row-reverse; justify-content: space-between;
+                 align-items: center; margin-top: auto; padding-top: 2rem; }
+    .wz-primary { background: linear-gradient(135deg, #3b6fd1, var(--navy)); color: #fff; border: 0; border-radius: 7px;
+                  padding: 0.85rem 1.5rem; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .wz-primary:hover { filter: brightness(1.12); }
+    .wz-primary[disabled] { opacity: 0.45; cursor: not-allowed; }
+    .wz-back { background: none; border: 0; color: var(--muted); font-weight: 600; cursor: pointer; padding: 0.85rem 0; }
+    .wz-back:hover { color: var(--navy); }
+    .wz-secondary { background: #fff; color: var(--navy); border: 1px solid var(--navy); border-radius: 7px;
+                    padding: 0.5rem 0.9rem; font-weight: 600; cursor: pointer; }
+    .wz-content label.wz-check { display: flex; align-items: center; gap: 0.5rem; margin-top: 2rem;
+                                 color: var(--navy); font-size: 1rem; font-weight: 600; }
+    .wz-check input { width: auto; margin: 0; }
+    /* No script needed: the invoice fields are hidden while the box is not ticked. */
+    .wz-invoice:not(:has(#createInvoice:checked)) .wz-invoice-fields { display: none; }
+    .wz-hidden { position: absolute; left: -9999px; }  /* default submit, so Enter means Next */
+
+    .wz-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+                  flex-wrap: wrap; margin-bottom: 0.8rem; color: var(--muted); }
+    .wz-scroll { overflow-x: auto; }
+    .wz-content table { margin-top: 0; min-width: 920px; }
+    .wz-content table.wz-lines { table-layout: fixed; min-width: 1480px; }  /* narrower: scrolls sideways */
+    .wz-content table.wz-lines td input[type="text"], .wz-content table.wz-lines td select { width: 100%; }
+    /* Upload: the three ways to read a file. Only the chosen one shows its extra part. */
+    .wz-content .wz-step-label { display: block; color: var(--label); font-size: 0.9rem; font-weight: 600; margin: 1.2rem 0 0.4rem; }
+    /* Upload: the file and the readers on the left, the spreadsheet column guide on the right. */
+    .wz-upload { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 2.5rem; align-items: start; }
+    .wz-readers { border: 0; padding: 0; margin: 0; display: grid; gap: 0.7rem; }
+    .wz-reader { border: 1px solid var(--line); border-radius: 10px; }
+    .wz-content .wz-reader > label { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.85rem 1rem;
+                                     margin: 0; cursor: pointer; color: inherit; font-size: 1rem; font-weight: 400; }
+    .wz-reader input[type="radio"] { margin-top: 0.3rem; accent-color: var(--navy); }
+    .wz-reader-name { font-weight: 700; color: var(--navy); }
+    .wz-reader-what { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem; }
+    .wz-reader:has(input[type="radio"]:checked) { border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
+    .wz-reader-more { padding: 0 1rem 0.9rem 2.6rem; }
+    .wz-reader:not(:has(input[type="radio"]:checked)) .wz-reader-more { display: none; }  /* older browsers show all */
+    .wz-tag { display: inline-block; font-size: 0.7rem; font-weight: 700; color: var(--navy); background: var(--sky);
+              border-radius: 999px; padding: 0.05rem 0.5rem; margin-left: 0.4rem; vertical-align: middle; }
+    .wz-tag-external { color: #8a4b00; background: #fff1d6; }
+    .wz-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    /* Upload: the guide to spreadsheet column headers, shown from the start. */
+    .wz-columns { margin-top: 0; border: 1px solid var(--line); border-radius: 9px; }
+    .wz-columns h2 { margin: 0; padding: 0.6rem 1rem; background: #eef3fb; color: var(--navy); font-size: 1rem; font-weight: 700;
+                     border-bottom: 1px solid var(--line); border-radius: 9px 9px 0 0; }
+    .wz-columns-body { padding: 0.4rem 1rem 0.8rem; }
+    .wz-content .wz-columns table { min-width: 0; }
+    .wz-columns code { background: #f3f5f9; border-radius: 4px; padding: 0.05rem 0.35rem; }
+    .wz-required { color: #b3261e; font-weight: 600; }
+
+    /* Review and confirm: the other invoices that came in the same file. */
+    .wz-siblings { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 1rem;
+                   padding: 0.6rem 0.9rem; border: 1px solid var(--line); border-radius: 9px; background: #eef3fb; }
+    .wz-sibling { padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); background: #fff;
+                  color: var(--navy); text-decoration: none; font-weight: 600; }
+    .wz-sibling-current { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .wz-siblings .wz-hint { margin: 0 0 0 0.4rem; }
+
+    /* Confirm: the table of every value sent to FOLIO. */
+    .wz-content table.wz-preview { min-width: 1150px; }
+    .wz-content table.wz-preview td.wz-not-sent { color: var(--muted); font-style: italic; }
+    /* Review: every value for a book on one row. Long text wraps in boxes that grow. */
+    .wz-content table.wz-lines { font-size: 0.85rem; }
+    .wz-content table.wz-lines th, .wz-content table.wz-lines td { padding-left: 0.2rem; padding-right: 0.2rem; }
+    /* font: inherit beats base.html's 1rem for inputs, so every box uses the table's size. */
+    .wz-content table.wz-lines td input[type="text"], .wz-content table.wz-lines td textarea {
+        font: inherit; padding: 0.45rem 0.5rem; line-height: 1.3; }  /* the same height for both, one line */
+    .wz-content table.wz-lines td textarea { display: block; resize: none; overflow: hidden; field-sizing: content; }
+    /* Not "wz-num": that is the round step marker at the top, 56px tall. */
+    .wz-content table.wz-lines td input.wz-amount { text-align: right; }
+    /* The line number lines up with the text in the boxes: the cell's own padding, plus a
+       box's border (1px) and padding (0.45rem), at the boxes' line height. */
+    .wz-content table.wz-lines td.wz-line-no { padding-top: calc(0.5rem + 1px + 0.45rem); line-height: 1.3; }
+    .wz-content table.wz-lines .wz-invalid { border-color: #b3261e; }
+    .wz-problem { color: #b3261e; font-size: 0.75rem; margin-top: 0.15rem; }
+    /* Search-as-you-type boxes (vendor, fund): the list of matches is one shared element
+       placed under the box that is in use, so no table or panel can clip it. */
+    .wz-combo-list { position: fixed; z-index: 100; margin: 0; padding: 0.25rem 0; list-style: none;
+                     background: #fff; border: 1px solid var(--line); border-radius: 8px;
+                     box-shadow: 0 10px 28px rgba(15, 31, 70, 0.22); overflow-y: auto; }
+    .wz-combo-list li { display: flex; gap: 0.7rem; align-items: baseline; padding: 0.45rem 0.85rem; cursor: pointer; }
+    .wz-combo-list li[aria-selected="true"], .wz-combo-list li:hover { background: #eef3ff; }
+    .wz-combo-list .code { font-weight: 600; color: var(--navy); white-space: nowrap; }
+    .wz-combo-list .name { color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wz-combo-list li.note { color: var(--muted); font-size: 0.85rem; cursor: default; display: block; }
+    .wz-defaults { border: 1px solid var(--line); border-radius: 10px; padding: 1.2rem 1.4rem 1.4rem;
+                   background: #fafbff; margin-bottom: 1.6rem; }
+    .wz-defaults h2 { margin: 0 0 0.2rem; font-size: 1.1rem; color: var(--navy); }
+    .wz-suggest { margin-top: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+    /* A suggested vendor: part of the tip's text, a link that fills the Vendor box. */
+    .wz-chip { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--navy);
+               text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; cursor: pointer; }
+    .wz-chip:hover, .wz-chip:focus-visible { text-decoration-style: solid; }
+    /* The buttons stay on screen however long the list of lines is. */
+    .wz-sticky { position: sticky; bottom: 0; z-index: 20; background: #fff; border-top: 1px solid var(--line);
+                 margin-top: 1.5rem; padding: 0.9rem 0; }
+    .wz-trash { background: none; border: 0; border-radius: 6px; padding: 0.4rem; color: var(--muted); cursor: pointer; line-height: 0; }
+    .wz-trash:hover, .wz-trash:focus-visible { color: #b3261e; background: #fdecea; }
+    .wz-content th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
+                     color: var(--label); border: 0; border-bottom: 1px solid var(--line); }
+    .wz-content td { border: 0; border-bottom: 1px solid #eef0f5; vertical-align: top; }
+    .wz-content td input[type="text"] { padding: 0.45rem 0.55rem; }
+    .wz-content fieldset { min-width: 0; }
+    /* Confirm screen summary: three cards in one row (stacked on a phone, below). Each card has a
+       tinted title strip, then label / value pairs with the values in bold. */
+    .wz-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .wz-stat { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; min-width: 0; overflow-wrap: anywhere; }
+    .wz-stat h3 { margin: 0; padding: 0.6rem 1rem; background: #eef3fb; border-bottom: 1px solid var(--line);
+                  color: var(--navy); font-size: 1rem; font-weight: 700; }
+    .wz-facts { display: grid; grid-template-columns: auto 1fr; gap: 0.4rem 0.9rem; margin: 0; padding: 0.85rem 1rem 0.95rem; align-items: baseline; }
+    .wz-facts dt { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+    .wz-facts dd { margin: 0; font-weight: 700; color: var(--navy); font-size: 1.05rem; }
+    .wz-aside { font-weight: 400; color: var(--muted); font-size: 0.85rem; }
+    .wz-funds { display: flex; flex-wrap: wrap; gap: 0.1rem 0.8rem; }
+    .wz-fund { white-space: nowrap; }
+    .wz-fund em { font-style: normal; font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+
+    @media (max-width: 1300px) {
+      .wz-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .wz-order-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem 5.5rem; }
+      .wz-order-row > :last-child { grid-column: 1 / -1; }  /* statistical code on its own line */
+      .wz-notes-row { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+    }
+    @media (max-width: 1100px) { .wz-upload { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) {
+      .wz-grid, .wz-order-row, .wz-notes-row { grid-template-columns: 1fr; }
+      .wz-order-row > :last-child { grid-column: auto; }
+      .wz-summary { grid-template-columns: 1fr; }
+      :root { --circle: 42px; }
+      .wz-page { padding: 1rem 0.5rem 2rem; }
+      .wz-card { padding: 1.4rem 1rem 1.2rem; }
+      .wz-label small { display: none; }
+      .wz-label strong { font-size: 0.8rem; }
+      .wz-content { padding: 1.2rem 0.9rem 1rem; }
+    }
+  </style>
+{% endblock %}
+
+{% macro step_icon(n) %}<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {%- if n == 1 %}<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+  {%- elif n == 2 %}<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+  {%- else %}<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+  {%- endif %}</svg>{% endmacro %}
+
+{% block body %}
+  <div class="wz-page">
+    <div class="wz-card">
+      <header class="wz-head">
+        <h1>{% block step_title %}{% endblock %}</h1>
+        <p class="wz-sub">{% block step_subtitle %}{% endblock %}</p>
+      </header>
+
+      <nav class="wz-steps" aria-label="Progress">
+        <ol style="grid-template-columns: repeat({{ steps | length }}, 1fr)">
+          {% for step in steps %}
+          <li class="{{ step.state }}"{% if step.state == "current" %} aria-current="step"{% endif %}>
+            {% if step.href %}<a href="{{ step.href }}">{% else %}<div class="wz-row">{% endif %}
+              <span class="wz-num">{% if step.state == "done" %}<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>{% else %}{{ step_icon(step.number) }}{% endif %}</span>
+              <span class="wz-label"><small>STEP {{ step.number }}</small><strong>{{ step.label }}</strong></span>
+            {% if step.href %}</a>{% else %}</div>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+      </nav>
+
+      <section class="wz-content">
+        {% if errors %}
+        <div class="alert alert-error" role="alert">
+          <strong>Please fix the following:</strong>
+          <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </section>
+    </div>
+  </div>
+{% endblock %}

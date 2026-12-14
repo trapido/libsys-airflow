@@ -1,0 +1,9 @@
+{# The books against the subtotal the invoice prints (PDFs only), worked out from the lines as they stand now. #}
+{% if reconcile %}
+  <div class="alert {% if reconcile.matches %}alert-success{% else %}alert-warning{% endif %}">
+    <strong>Subtotal check.</strong>
+    All {{ draft.lines | length }} lines add up to {{ "%.2f"|format(reconcile.allLines) }}; the invoice prints a subtotal of {{ "%.2f"|format(reconcile.printed) }}
+    {% if reconcile.matches %}(they match).{% else %}(difference {{ "%+.2f"|format(reconcile.difference) }}). A line may be missing, misread or rounded.{% endif %}
+    {% if reconcile.removed %}Removed lines come to {{ "%.2f"|format(reconcile.removed) }}, so what is ordered comes to {{ "%.2f"|format(reconcile.kept) }}.{% endif %}
+  </div>
+{% endif %}

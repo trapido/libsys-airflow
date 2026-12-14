@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{# The look of the step-by-step loaders (Inventory Loader, License Terms Loader):
+   gradient background, white rounded card, stepper (Upload, Review, Results), footer
+   buttons. Child templates fill the blocks: step_number (1-3), wizard_subtitle,
+   wizard_body and wizard_footer. Each plugin sets two template globals:
+     wizard_title        the heading, e.g. "Inventory Loader"
+     wizard_background   optional CSS background; the default is the gradient.
+   and optionally, to match the background:
+     wizard_gradient     the step circles' and main buttons' gradient
+     wizard_accent       the outline buttons' color #}
+
+{% block extra_head %}
+<style>
+  :root {
+    --grad: {{ (wizard_gradient or "linear-gradient(135deg, #0a5ca8 0%, #009a78 100%)") | safe }};
+    --accent: {{ (wizard_accent or "#0a5ca8") | safe }};
+  }
+  body {
+    margin: 0; min-height: 100vh;
+    {#- set in each plugin's code, never from a request, so it is not escaped (escaped
+        quotes would break the CSS) -#}
+    background: {{ (wizard_background or "linear-gradient(135deg, #0a5ca8 0%, #009a78 100%) fixed") | safe }};
+  }
+  body .plugin-nav { margin: 0; background: rgba(255, 255, 255, 0.88); }
+
+  .wizard {
+    box-sizing: border-box; max-width: 860px; margin: 2rem auto 3rem; padding: 2.25rem 2.5rem 0;
+    background: #fff; border-radius: 16px; box-shadow: 0 20px 50px rgba(0, 30, 60, 0.35);
+  }
+  .wizard.wide { max-width: 1500px; width: calc(100% - 2rem); }
+  .wizard h1 { margin: 0; text-align: center; font-size: 2rem; }
+  .wizard .subtitle { margin: 0.4rem 0 0; text-align: center; color: #555; }
+
+  /* Stepper: the grey line runs edge to edge, the gradient fills up to the current step. */
+  .stepper { position: relative; display: flex; margin: 2rem -2.5rem 1.75rem; }
+  .stepper::before, .stepper::after { content: ""; position: absolute; top: 32px; left: 0; height: 2px; }
+  .stepper::before { right: 0; background: #e3e3e3; }
+  .stepper::after { width: 0; background: var(--grad); transition: width 0.4s; }
+  .stepper[data-step="1"]::after { width: 16.666%; }
+  .stepper[data-step="2"]::after { width: 50%; }
+  .stepper[data-step="3"]::after { width: 83.333%; }
+  .step { position: relative; z-index: 1; flex: 1; text-align: center; }
+  .step .circle {
+    display: flex; align-items: center; justify-content: center;
+    width: 64px; height: 64px; margin: 0 auto; border-radius: 50%;
+    background: #cfcfcf; color: #fff; transition: background 0.3s;
+  }
+  .step .circle svg { width: 26px; height: 26px; }
+  .step .label { margin-top: 0.6rem; font-size: 1.05rem; color: #9a9a9a; }
+  /* filled steps: every step up to and including the current one */
+  .stepper[data-step="1"] .s1 .circle,
+  .stepper[data-step="2"] .s1 .circle,
+  .stepper[data-step="2"] .s2 .circle,
+  .stepper[data-step="3"] .step .circle {
+    background: var(--grad); box-shadow: 0 6px 14px rgba(0, 90, 140, 0.35);
+  }
+  .stepper[data-step="1"] .s1 .label,
+  .stepper[data-step="2"] .s1 .label,
+  .stepper[data-step="2"] .s2 .label,
+  .stepper[data-step="3"] .step .label { color: #222; }
+
+  .panel {
+    padding: 1.5rem 2rem 2rem; background: #fff; border-radius: 8px;
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.13);
+  }
+  .panel h2 { margin: 0 0 0.75rem; font-size: 1.5rem; }
+  .panel h3 { margin: 1.5rem 0 0.25rem; }
+
+  .wizard-footer {
+    position: sticky; bottom: 0; z-index: 5; margin-top: 1.25rem; padding: 1rem 0 1.25rem;
+    display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+    background: #fff; border-radius: 0 0 16px 16px;
+  }
+  .wizard-footer .status { flex: 1; text-align: right; color: #555; }
+
+  .btn {
+    display: inline-block; padding: 0.8rem 1.7rem; border: 0; border-radius: 4px;
+    background: var(--grad); color: #fff; font: inherit; font-weight: 600;
+    text-decoration: none; cursor: pointer; box-shadow: 0 3px 8px rgba(0, 80, 120, 0.3);
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn[disabled], .btn.disabled {
+    background: #cfcfcf; box-shadow: none; filter: none; cursor: not-allowed; pointer-events: none;
+  }
+  .btn-outline {
+    display: inline-block; padding: 0.6rem 1.2rem; border: 2px solid var(--accent); border-radius: 4px;
+    background: #fff; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .btn-outline[disabled] { border-color: #cfcfcf; color: #999; cursor: not-allowed; }
+
+  table.wizard-table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.95rem; }
+  table.wizard-table th { text-align: left; border-bottom: 2px solid #ddd; padding: 0.4rem; }
+  table.wizard-table td { border-bottom: 1px solid #eee; padding: 0.4rem; vertical-align: top; }
+</style>
+{% block page_head %}{% endblock %}
+{% endblock %}
+
+{% block body %}
+<div class="wizard {% block wizard_class %}{% endblock %}">
+  <h1>{{ wizard_title }}</h1>
+  <p class="subtitle" id="wizard-subtitle">{% block wizard_subtitle %}{% endblock %}</p>
+
+  <div class="stepper" data-step="{% block step_number %}1{% endblock %}">
+    <div class="step s1">
+      <div class="circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg>
+      </div>
+      <div class="label">Upload</div>
+    </div>
+    <div class="step s2">
+      <div class="circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>
+      </div>
+      <div class="label">Review</div>
+    </div>
+    <div class="step s3">
+      <div class="circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      </div>
+      <div class="label">Results</div>
+    </div>
+  </div>
+
+  {% block wizard_body %}{% endblock %}
+
+  <div class="wizard-footer">
+    {% block wizard_footer %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

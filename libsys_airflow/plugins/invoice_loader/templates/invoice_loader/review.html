@@ -1,0 +1,92 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}Invoice Loader: review{% endblock %}
+{% block step_number %}2{% endblock %}
+{% block wizard_subtitle %}Check the invoice and its matches. Fix or remove any line that is flagged, then create the invoice.{% endblock %}
+{% block wizard_class %}wide{% endblock %}
+
+{% block page_head %}
+<style>
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 1rem; max-width: 900px; }
+  .fields label { display: block; margin-top: 0.75rem; font-size: 0.9rem; color: #333; }
+  .fields input, .fields select { width: 100%; box-sizing: border-box; padding: 0.45rem; font: inherit; }
+  table.wizard-table select { width: 100%; box-sizing: border-box; padding: 0.3rem; font: inherit; }
+  table.wizard-table input { width: 100%; box-sizing: border-box; padding: 0.3rem; font: inherit; }
+  td.num input { text-align: right; }
+  tr.flagged td { background: #fdecea; }
+  .matched { color: #1b6b2f; }
+  .problem { color: #a40000; font-weight: 600; }
+  .warning { color: #a15c00; }
+  .trash { background: none; border: 0; cursor: pointer; color: #777; font-size: 1.1rem; }
+  .trash:hover { color: #a40000; }
+  .alert-error { color: #a40000; font-weight: 600; }
+  .removed { color: #777; margin-top: 0.75rem; }
+</style>
+{% endblock %}
+
+{% block wizard_body %}
+<div class="panel">
+  {% for e in errors %}<div class="alert alert-error">{{ e }}</div>{% endfor %}
+
+  <form id="review-form" method="POST" action="review">
+    {{ csrf_field(request) }}
+    <input type="hidden" name="state" value="{{ state_json }}">
+
+    <h2>Invoice</h2>
+    {% if state.header.vendorName %}<p class="hint">Read from {{ state.filename }}. The invoice says the vendor is {{ state.header.vendorName }}.</p>{% endif %}
+    <div class="fields">
+      <div><label for="vendorCode">Vendor code (FOLIO)</label><input id="vendorCode" name="vendorCode" value="{{ state.header.vendorCode }}"></div>
+      <div><label for="invoiceNumber">Invoice number</label><input id="invoiceNumber" name="invoiceNumber" value="{{ state.header.invoiceNumber }}"></div>
+      <div><label for="invoiceDate">Invoice date</label><input id="invoiceDate" name="invoiceDate" type="date" value="{{ state.header.invoiceDate }}"></div>
+      <div><label for="currency">Currency</label>
+        <select id="currency" name="currency">
+          <option value="" {% if not state.header.currency %}selected{% endif %}>Choose…</option>
+          {% for c in currencies %}<option {% if c == state.header.currency %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select></div>
+    </div>
+    {% if state.notes %}<ul class="hint">{% for n in state.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+
+    <h2 style="margin-top:1.5rem">Lines</h2>
+    <p>{{ matched }} of {{ kept }} line(s) matched to a FOLIO order. The lines add up to <strong>{{ state.header.currency }} {{ "%.2f"|format(total) }}</strong>: compare it with the invoice's book total. Shipping and postage are not included: add them in FOLIO.</p>
+    <table class="wizard-table">
+      <thead><tr><th>#</th><th>Order number</th><th>Title (invoice)</th><th>Qty</th><th>Price</th><th>Fund</th><th>FOLIO order</th><th><span class="wz-visually-hidden">Remove</span></th></tr></thead>
+      <tbody>
+        {% for line in lines %}{% set i = loop.index0 %}{% if not line.removed %}
+        <tr class="{{ 'flagged' if line.match.problem else '' }}">
+          <td>{{ loop.index }}</td>
+          <td style="width:9rem"><input name="orderRef_{{ i }}" value="{{ line.orderRef }}" aria-label="Order number, line {{ loop.index }}"></td>
+          <td>{{ line.title }}</td>
+          <td class="num">{{ line.quantity }}</td>
+          <td class="num" style="width:6rem"><input name="price_{{ i }}" value="{{ line.price if line.price is not none else '' }}" aria-label="Price, line {{ loop.index }}"></td>
+          <td style="width:12rem">
+            <select name="fund_{{ i }}" aria-label="Fund, line {{ loop.index }}">
+              <option value="" {% if not line.fundCode %}selected{% endif %}>{% if line.match.funds %}PO line: {{ line.match.funds | join(", ") }}{% else %}The PO line's fund{% endif %}</option>
+              {% for code in funds %}<option {% if code == line.fundCode %}selected{% endif %}>{{ code }}</option>{% endfor %}
+            </select>
+          </td>
+          <td>
+            {% if line.match.problem %}<span class="problem">{{ line.match.problem }}</span>
+            {% else %}<span class="matched">{{ line.match.polNumber }}</span> · {{ line.match.title }}{% endif %}
+            {% if line.match.warning %}<div class="warning">{{ line.match.warning }}</div>{% endif %}
+          </td>
+          <td><button type="submit" name="action" value="remove_{{ i }}" class="trash" title="Remove line {{ loop.index }}" aria-label="Remove line {{ loop.index }}">&#128465;</button></td>
+        </tr>
+        {% endif %}{% endfor %}
+      </tbody>
+    </table>
+    {% set removed = lines | selectattr("removed") | list %}
+    {% if removed %}<p class="removed">{{ removed | length }} line(s) removed: they are not on the invoice.</p>{% endif %}
+
+    {% if problems %}
+    <div class="alert alert-error" style="margin-top:1rem">Before the invoice can be created:
+      <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+  <a class="btn-outline" href="./">Previous</a>
+  <button type="submit" form="review-form" name="action" value="check" class="btn-outline">Check again</button>
+  <button type="submit" form="review-form" name="action" value="create" class="btn" {% if problems %}disabled{% endif %}>Create invoice in FOLIO</button>
+{% endblock %}

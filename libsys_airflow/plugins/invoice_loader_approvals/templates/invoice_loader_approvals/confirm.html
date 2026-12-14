@@ -1,0 +1,130 @@
+{% extends "wizard.html" %}
+
+{% block step_title %}Confirm{% endblock %}
+{% block step_subtitle %}Check everything below. Creating makes real orders{% if wants_invoice %} and an invoice{% endif %} in FOLIO.{% if not wants_invoice %} No invoice will be created.{% endif %}{% endblock %}
+
+{% block content %}
+  <form method="post" action="load">
+    {{ csrf_field(request) }}
+    {% set screen = "confirm" %}{% include "_siblings.html" %}
+  {% if errors %}
+    <p><a href="review">Go back to the review screen</a> to fix these.</p>
+  {% endif %}
+
+  {% if summary %}
+    {% set vendor_name = (draft.parse or {}).vendorName %}
+    <div class="wz-summary">
+      <section class="wz-stat"><h3>Created in FOLIO</h3>
+        <dl class="wz-facts">
+          <dt>Orders</dt><dd>{{ summary.lineCount }}</dd>
+          <dt>Invoices</dt><dd>{% if wants_invoice %}1{% else %}0 <span class="wz-aside">&middot; orders only</span>{% endif %}</dd>
+          <dt>Instances</dt><dd>{{ summary.lineCount }} new</dd>
+        </dl>
+      </section>
+      <section class="wz-stat"><h3>{% if wants_invoice %}Invoice{% else %}Vendor{% endif %}</h3>
+        <dl class="wz-facts">
+          {% if wants_invoice %}
+          <dt>Invoice number</dt><dd>{{ draft.invoice.vendorInvoiceNo }}</dd>
+          <dt>Date</dt><dd>{{ draft.invoice.invoiceDate }}</dd>
+          {% endif %}
+          <dt>Vendor</dt><dd>{{ draft.invoice.vendorCode }}{% if vendor_name %} <span class="wz-aside">&middot; {{ vendor_name }}</span>{% endif %}</dd>
+        </dl>
+      </section>
+      <section class="wz-stat"><h3>Amount and funds</h3>
+        <dl class="wz-facts">
+          <dt>Total amount</dt><dd>{{ draft.invoice.currency }} {{ "%.2f"|format(summary.subtotal) }}</dd>
+          <dt>Funds</dt><dd class="wz-funds">{% for code, count in summary.funds %}<span class="wz-fund">{{ code }} <em>&times; {{ count }}</em></span>{% endfor %}</dd>
+        </dl>
+      </section>
+    </div>
+
+    {% if wants_invoice %}
+      <div class="alert alert-warning">
+        <strong>Shipping, tax and other charges are not created here.</strong> Add them to the invoice in FOLIO by hand.
+        {% if charges %}The invoice lists {% for charge in charges %}{{ charge.description }} {{ charge.amount }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}
+      </div>
+    {% endif %}
+
+    {% include "_reconcile.html" %}
+
+    {% if summary.removedCount %}
+      <div class="alert alert-warning">
+        {{ summary.removedCount }} line(s) were removed on the review screen (total {{ draft.invoice.currency }} {{ "%.2f"|format(summary.removedTotal) }}):
+        {% set numbers = [] %}{% for line in draft.lines %}{% if line.removed %}{% set _ = numbers.append("#" ~ loop.index) %}{% endif %}{% endfor %}{{ numbers | join(", ") }}.
+      </div>
+    {% endif %}
+
+    {% set notes = [draft.invoice.adminNote1, draft.invoice.adminNote2] | select | list %}
+    <p class="wz-hint">Every new instance also gets the statistical code {{ statistical_code_label }}{% if notes %} and the administrative notes {% for note in notes %}&ldquo;{{ note }}&rdquo;{% if not loop.last %} and {% endif %}{% endfor %}{% endif %}.</p>
+    <div class="wz-scroll">
+      {# Every value that goes into FOLIO, as it will be sent. Empty cells are not sent. #}
+      <table class="wz-preview">
+        <thead>
+          {# The same columns, in the same order, as the review screen's lines #}
+          <tr><th>#</th><th>ISBN</th><th>Title</th><th>Author</th>
+            <th>Publisher</th><th>Place</th><th>Year</th><th>Pages</th><th>Languages</th>
+            <th>Qty</th><th>Price</th><th>Fund</th><th>Location</th>
+          {% if load.state == "done" %}<th>PO number</th><th>PO line</th><th>Instance HRID</th>{% endif %}</tr>
+        </thead>
+        <tbody>
+          {% for line in draft.lines %}{% if not line.removed %}
+          <tr>
+            <td>{{ loop.index }}</td><td>{{ line.isbn }}</td><td>{{ line.title }}</td>
+            <td>{% for author in line.author | split_authors %}<div>{{ author }}</div>{% endfor %}</td>
+            <td>{{ line.publisher }}</td><td>{{ line.place }}</td><td>{{ line.year }}</td>
+            <td>{{ line.pages | pages_as_sent }}</td><td>{{ (line.languages or []) | join(", ") }}</td>
+            <td>{{ line.quantity }}</td><td>{{ line.price }}</td>
+            <td>{{ line.fundCode or draft.invoice.fundCode }}</td>
+            <td>{{ line.location or default_location }}</td>
+            {% if load.state == "done" %}<td>{{ line.folio.poNumber }}</td><td>{{ line.folio.poLineNumber }}</td>
+            <td>{% if folio_url and line.folio.instanceId %}<a href="{{ folio_url }}/inventory/view/{{ line.folio.instanceId }}" target="_blank" rel="noopener">{{ line.folio.instanceHrid or line.folio.instanceId }}</a>{% else %}{{ line.folio.instanceHrid }}{% endif %}</td>{% endif %}
+          </tr>
+          {% endif %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  {% if load.state == "done" %}
+    <div class="alert alert-success" style="margin-top:1.5rem">
+      {% if wants_invoice %}Done. FOLIO invoice {% if invoice_url %}<a href="{{ invoice_url }}" target="_blank" rel="noopener">{{ load.folioInvoiceNo }}</a>{% else %}{{ load.folioInvoiceNo }}{% endif %} was created with {{ draft.lines | rejectattr("removed") | list | length }} order(s).{% else %}Done. {{ draft.lines | rejectattr("removed") | list | length }} order(s) and their instances were created. No invoice was created.{% endif %}
+      <a class="wz-report" href="report.csv" download>Download report (CSV)</a>: every PO number, instance HRID and instance link.
+    </div>
+  {% elif load.state == "running" %}
+    <div class="alert alert-warning" style="margin-top:1.5rem">Working: <span id="load-step">{{ load.step }}</span>&hellip; Keep this page open or come back later.</div>
+  {% elif load.state == "failed" %}
+    <div class="alert alert-error" style="margin-top:1.5rem">
+      <strong>Stopped:</strong> {{ load.error }}<br>
+      {% if locked %}
+        Records already created stay in FOLIO and this draft can no longer be edited. Fix the cause in FOLIO, then retry. Retrying continues where it stopped.
+      {% else %}
+        Nothing was created. Fix the cause (use Previous step if it is in this draft), then retry.
+      {% endif %}
+    </div>
+  {% endif %}
+
+    <div class="wz-footer wz-sticky">
+      {% if load.state not in ("running", "done") %}
+        <button type="submit" class="wz-primary" {% if errors %}disabled{% endif %}>{% if load.state == "failed" %}Retry{% else %}Create in FOLIO{% endif %}</button>
+      {% endif %}
+      <a class="wz-back" href="review" style="text-decoration:none">&larr; Previous step</a>
+    </div>
+  </form>
+{% endblock %}
+
+{% block extra_scripts %}
+  {% if load.state == "running" %}
+  <script>
+    // Poll the status endpoint; reload when the load stops running.
+    const step = document.getElementById("load-step");
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch("../../status/{{ draft.id }}");
+        const status = await response.json();
+        if (status.state !== "running") { clearInterval(timer); location.reload(); }
+        else if (step) { step.textContent = status.step; }
+      } catch (error) { /* keep polling */ }
+    }, 2000);
+  </script>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,51 @@
+{
+  "id": "b3ca2f69-dcbb-4e4b-87f5-22551a4b625f",
+  "downloadTime": "2025-03-11T20:32:07.085+00:00",
+  "release": "5",
+  "reportName": "TR",
+  "yearMonth": "2025-01",
+  "providerId": "09577a26-710d-4f7f-950d-ba2406e9285d",
+  "report": {
+    "Report_Header": {"Release": "5", "Report_ID": "TR"},
+    "Report_Items": [
+      {
+        "YOP": "2010",
+        "Title": "17th International Conference on Nuclear Engineering",
+        "Item_ID": [{"Type": "Proprietary", "Value": "Silverchair:1063"}],
+        "Platform": "American Society of Mechanical Engineers Digital Collection",
+        "Data_Type": "Journal",
+        "Publisher": "American Society of Mechanical Engineers",
+        "Access_Type": "Controlled",
+        "Performance": [
+          {"Period": {"Begin_Date": "2025-01-01", "End_Date": "2025-01-31"},
+           "Instance": [
+             {"Count": 3, "Metric_Type": "Total_Item_Investigations"},
+             {"Count": 1, "Metric_Type": "Unique_Item_Investigations"},
+             {"Count": 1, "Metric_Type": "Total_Item_Requests"},
+             {"Count": 1, "Metric_Type": "Unique_Item_Requests"}
+           ]}
+        ],
+        "Section_Type": "Article",
+        "Access_Method": "Regular"
+      },
+      {
+        "YOP": "2011",
+        "Title": "18th International Conference on Nuclear Engineering",
+        "Item_ID": [{"Type": "Proprietary", "Value": "Silverchair:1076"}],
+        "Platform": "American Society of Mechanical Engineers Digital Collection",
+        "Data_Type": "Journal",
+        "Publisher": "American Society of Mechanical Engineers",
+        "Access_Type": "Controlled",
+        "Performance": [
+          {"Period": {"Begin_Date": "2025-01-01", "End_Date": "2025-01-31"},
+           "Instance": [
+             {"Count": 2, "Metric_Type": "Total_Item_Investigations"},
+             {"Count": 1, "Metric_Type": "Unique_Item_Investigations"}
+           ]}
+        ],
+        "Section_Type": "Article",
+        "Access_Method": "Regular"
+      }
+    ]
+  }
+}

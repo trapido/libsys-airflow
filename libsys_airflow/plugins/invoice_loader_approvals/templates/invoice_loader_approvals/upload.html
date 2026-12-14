@@ -1,0 +1,108 @@
+{% extends "wizard.html" %}
+
+{% block step_title %}Upload File{% endblock %}
+{% block step_subtitle %}Upload a vendor invoice, or a spreadsheet of titles to order. It is read into a draft that you review on the next screen. Nothing is sent to FOLIO until you confirm on the last one.{% endblock %}
+
+{% block content %}
+  <form enctype="multipart/form-data" method="post" action="upload">
+    {{ csrf_field(request) }}
+    <div class="wz-upload">
+    <div>
+    <label for="invoice_file" class="wz-step-label">1. Invoice file (.xlsx or .pdf)</label>
+    <input type="file" id="invoice_file" name="invoice_file" accept=".xlsx,.pdf" required>
+    {% if errors %}<p class="wz-hint">Choose the file again: browsers do not keep it after an error.</p>{% endif %}
+
+    {# Staff always choose how the file is read; picking a file pre-selects one from its type. #}
+    <fieldset class="wz-readers">
+      <legend class="wz-step-label">2. How should this file be read?</legend>
+
+      <div class="wz-reader">
+        <label>
+          <input type="radio" name="parser" value="{{ readers.spreadsheet.name }}" data-file-type="{{ readers.spreadsheet.fileType }}" {% if chosen == readers.spreadsheet.name %}checked{% endif %} required>
+          <span><span class="wz-reader-name">{{ readers.spreadsheet.label }}</span><span class="wz-tag">{{ readers.spreadsheet.fileType }}</span>
+            <span class="wz-reader-what">For any vendor's spreadsheet whose header row uses the names under Spreadsheet column headers.</span></span>
+        </label>
+      </div>
+
+      {% if readers.vendors %}
+      <div class="wz-reader">
+        <label>
+          <input type="radio" name="parser" value="vendor" {% if chosen == "vendor" %}checked{% endif %}>
+          <span><span class="wz-reader-name">A vendor's own format</span>
+            <span class="wz-reader-what">For a vendor whose files have a layout of their own. Only vendors with a reader are listed.</span></span>
+        </label>
+        <div class="wz-reader-more">
+          <label for="vendor_parser" class="wz-visually-hidden">Vendor</label>
+          <select id="vendor_parser" name="vendor_parser">
+            <option value="">Choose a vendor&hellip;</option>
+            {% for vendor in readers.vendors %}
+            <option value="{{ vendor.name }}" data-file-type="{{ vendor.fileType }}" {% if chosen_vendor == vendor.name %}selected{% endif %}>{{ vendor.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="wz-reader">
+        <label>
+          <input type="radio" name="parser" value="{{ readers.claude.name }}" data-file-type="{{ readers.claude.fileType }}" {% if chosen == readers.claude.name %}checked{% endif %}>
+          <span><span class="wz-reader-name">{{ readers.claude.label }}</span><span class="wz-tag">{{ readers.claude.fileType }}</span><span class="wz-tag wz-tag-external">external service</span>
+            <span class="wz-reader-what">For PDF invoices from any vendor, including scans.</span></span>
+        </label>
+        <div class="wz-reader-more">
+          <p class="wz-hint">The PDF is sent to Claude, an external AI service, to be read. Reading a long PDF can take a minute or two, so keep this page open. A person reviews every line on the next screen.</p>
+        </div>
+      </div>
+    </fieldset>
+
+    </div>
+
+    {# Shown from the start, so staff can check a spreadsheet before uploading it. #}
+      <section class="wz-columns" aria-labelledby="columns-title">
+        <h2 id="columns-title">Spreadsheet column headers</h2>
+        <div class="wz-columns-body">
+          <p class="wz-hint">What the <strong>{{ readers.spreadsheet.label }}</strong> reader looks for. The header row can be anywhere in the first 30 rows. Headers are not case-sensitive, and other columns are ignored. A cell that says <code>n/a</code> counts as empty.</p>
+          <table>
+            <thead><tr><th>Header</th><th></th></tr></thead>
+            <tbody>
+              {% for column in spreadsheet_columns %}
+              <tr>
+                <td>{% for header in column.headers %}<code>{{ header }}</code>{% if not loop.last %} or {% endif %}{% endfor %}</td>
+                <td>{% if column.required %}<span class="wz-required">required</span>{% else %}optional{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="wz-footer">
+      <button type="submit" class="wz-primary">Next step &rarr;</button>
+    </div>
+  </form>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script>
+    // Picking a file selects the reader that fits its type, unless the one already
+    // chosen fits. Staff can still change it; the server checks the pair either way.
+    (function () {
+      var file = document.getElementById("invoice_file");
+      var vendor = document.getElementById("vendor_parser");
+      function typeOf(radio) {
+        if (radio.value !== "vendor") { return radio.getAttribute("data-file-type"); }
+        var option = vendor && vendor.options[vendor.selectedIndex];
+        return option ? option.getAttribute("data-file-type") : null;
+      }
+      file.addEventListener("change", function () {
+        var name = file.files.length ? file.files[0].name.toLowerCase() : "";
+        var dot = name.lastIndexOf("."), type = dot >= 0 ? name.slice(dot) : "";
+        var current = document.querySelector('input[name="parser"]:checked');
+        if (current && typeOf(current) === type) { return; }
+        var fits = document.querySelector('input[name="parser"][data-file-type="' + type + '"]');
+        if (fits) { fits.checked = true; }
+      });
+    })();
+  </script>
+{% endblock %}

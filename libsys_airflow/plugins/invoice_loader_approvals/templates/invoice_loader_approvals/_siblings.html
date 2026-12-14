@@ -1,0 +1,11 @@
+{# A file that held several invoices: one draft each. Shows where this one is among them. #}
+{% if draft.siblings %}
+  <nav class="wz-siblings" aria-label="Invoices from this file">
+    <strong>Invoice {{ (draft.siblings | map(attribute="id") | list).index(draft.id) + 1 }} of {{ draft.siblings | length }}</strong> from {{ draft.sourceFile }}:
+    {% for s in draft.siblings %}
+      {% if s.id == draft.id %}<span class="wz-sibling wz-sibling-current" aria-current="page">{{ s.invoiceNo }}</span>
+      {% else %}<a class="wz-sibling" href="../{{ s.id }}/{{ screen }}">{{ s.invoiceNo }}</a>{% endif %}
+    {% endfor %}
+    <span class="wz-hint">Each invoice is reviewed and created in FOLIO on its own.</span>
+  </nav>
+{% endif %}

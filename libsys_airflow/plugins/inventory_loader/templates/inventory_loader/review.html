@@ -1,0 +1,414 @@
+{% extends "wizard_base.html" %}
+
+{% block head_title %}Inventory Loader: review{% endblock %}
+{% block wizard_class %}wide{% endblock %}
+{% block step_number %}2{% endblock %}
+{% block wizard_subtitle %}Review {{ rows|length }} row(s) from {{ filename }}. Nothing is created in FOLIO until you submit.{% endblock %}
+
+{% block page_head %}
+<style>
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 1rem; }
+  .fields input, .fields select { width: 100%; }
+
+  /* One table row per entry. The wrapper scrolls in both directions, so the header row
+     and the first two columns (Row, Title) stay in view. */
+  .table-wrap { overflow: auto; max-height: 62vh; margin-top: 0.75rem; border: 1px solid #ccc; border-radius: 6px; }
+  table.entries { width: max-content; min-width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; }
+  table.entries th, table.entries td { border: 0; border-bottom: 1px solid #e3e3e3; border-right: 1px solid #eee; padding: 0.3rem 0.3rem; vertical-align: top; background: #fff; }
+  /* Headers may wrap, so a long one ("Language code(s), separated by |") does not widen its column. */
+  table.entries th { position: sticky; top: 0; z-index: 3; background: #eef2f5; vertical-align: bottom; font-size: 0.85rem; line-height: 1.2; }
+  table.entries .c2, table.entries .c3 { position: sticky; z-index: 2; }
+  table.entries th.c2, table.entries th.c3 { z-index: 4; }
+  table.entries .c2 { left: 0; min-width: 3.5rem; width: 3.5rem; text-align: center; }
+  table.entries .c3 { left: 3.5rem; box-shadow: 2px 0 3px rgba(0, 0, 0, 0.08); }
+  /* Each column as wide as what it holds; the box fills its column. */
+  table.entries input[type="text"], table.entries select {
+    box-sizing: border-box; width: 100%; min-width: 0; padding: 0.3rem 0.35rem; font-size: 0.9rem;
+  }
+  table.entries .col-year, table.entries .col-pages { min-width: 4.5rem; width: 4.5rem; }
+  table.entries .col-edition { min-width: 5rem; width: 5rem; }
+  table.entries .col-language { min-width: 6rem; width: 6rem; }
+  table.entries .col-city, table.entries .col-country,
+  table.entries .col-holdings_type_id, table.entries .col-material_type_id { min-width: 7rem; width: 7rem; }
+  table.entries .col-author_last, table.entries .col-author_first, table.entries .col-barcode,
+  table.entries .col-mode_of_issuance_id, table.entries .col-loan_type_id { min-width: 8rem; width: 8rem; }
+  table.entries .col-isbn { min-width: 9.5rem; width: 9.5rem; }  /* 13 digits */
+  table.entries .col-publisher, table.entries .col-collection_name,
+  table.entries .col-admin_note_1, table.entries .col-admin_note_2 { min-width: 10rem; width: 10rem; }
+  table.entries .col-location_id { min-width: 13rem; width: 13rem; }  /* name (code) */
+  table.entries .col-title { min-width: 14rem; width: 14rem; }
+  table.entries .col-pages input { min-width: 7rem; }
+  table.entries .col-language input { min-width: 8rem; }
+  table.entries .col-admin_note_1 input, table.entries .col-admin_note_2 input, table.entries .col-collection_name input { min-width: 14rem; }
+  table.entries .col-location_id select { min-width: 16rem; }
+  table.entries input:invalid { border: 2px solid #dc3545; }
+  .cell-warning { margin-top: 0.25rem; font-size: 0.8rem; color: #8a5a00; max-width: 16rem; }
+
+  tr.failed td { background: #f8d7da; }
+  tr.created td { background: #eef8f4; }
+  tr.skipped td { background: #fff6dd; }
+  #paused-box .btn-outline { margin-right: 0.5rem; }
+  [hidden] { display: none !important; }
+</style>
+{% endblock %}
+
+{% block wizard_body %}
+<div id="review-panel" class="panel">
+  <h2>Defaults for this batch:</h2>
+  <p>
+    Fields marked "default for all rows" fill every entry that you have not changed yourself.
+    The collection name starts as the value from the first row; rows with a different value keep their own.
+  </p>
+  <div class="fields">
+    <div>
+      <label>Collection name (default for all rows)
+        <input type="text" id="default-collection" value="{{ collection_default }}">
+      </label>
+    </div>
+    {% for s in selectors %}
+    <div>
+      <label>{{ s.label }}{% if s.per_row %} (default for all rows){% endif %}
+        <select data-default="{{ s.key }}" data-per-row="{{ 1 if s.per_row else 0 }}">
+          {% for o in s.options %}
+          <option value="{{ o.id }}" {% if o.id == s.default_id %}selected{% endif %}>{{ o.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    {% endfor %}
+    <div><label>Item temporary location<div>SUL TS Processing (fixed)</div></label></div>
+  </div>
+
+  <h3>Entries</h3>
+  <p>
+    Correct anything that is wrong. Fields marked * are required.
+    If a row fails to load, the upload pauses so you can decide whether to continue.
+  </p>
+  {% if location_warnings %}
+  <div class="alert alert-warning">
+    The {{ location_header }} on spreadsheet row(s) {{ location_warnings|join(", ") }} was not found in FOLIO,
+    so the default location is selected for them. Check the Permanent location column.
+  </div>
+  {% endif %}
+
+  <script type="application/json" id="row-options">{{ row_options|tojson }}</script>
+
+  <form id="review-form">
+    <div class="table-wrap">
+      <table class="entries">
+        <thead>
+          <tr>
+            <th class="c2">Row</th>
+            {% for field, label in text_fields %}
+            <th class="col-{{ field }}{% if field == 'title' %} c3{% endif %}">{{ label }}{% if field in required %} *{% endif %}</th>
+            {% endfor %}
+            {% for s in selectors if s.per_row %}
+            <th>{{ s.label }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr class="entry" data-row-number="{{ row.row_number }}">
+            <td class="c2">{{ row.row_number }}</td>
+            {% for field, label in text_fields %}
+            <td class="col-{{ field }}{% if field == 'title' %} c3{% endif %}">
+              <input type="text" data-field="{{ field }}" value="{{ row[field] }}" aria-label="{{ label }}, row {{ row.row_number }}"
+                {% if field in required %}required{% endif %}
+                {% if field == 'collection_name' and row.collection_locked %}data-locked="1"{% endif %}>
+            </td>
+            {% endfor %}
+            {% for s in selectors if s.per_row %}
+            <td class="col-{{ s.key }}">
+              <select data-key="{{ s.key }}" aria-label="{{ s.label }}, row {{ row.row_number }}"
+                data-locked="{{ 1 if s.key == 'location_id' and row.location_locked else 0 }}">
+                <option value="{{ row[s.key] }}" selected>{{ labels[s.key][row[s.key]] }}</option>
+              </select>
+              {% if s.key == 'location_id' and row.location_warning %}
+              <div class="cell-warning">Name '{{ row.location_name }}' not found in FOLIO; default used</div>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</div>
+
+<div id="results-panel" class="panel" hidden>
+  <h2>Results:</h2>
+  <p id="progress"></p>
+  <div id="paused-box" class="alert alert-warning" hidden>
+    <strong>The upload is paused.</strong>
+    <p id="paused-text"></p>
+    <button type="button" id="continue-btn" class="btn-outline">Continue with the remaining rows</button>
+    <button type="button" id="stop-btn" class="btn-outline">Stop here</button>
+  </div>
+  <p><button type="button" id="download-btn" class="btn-outline" disabled>Download list again (hrid, title, barcode)</button></p>
+  <table>
+    <thead><tr><th>Row</th><th>Title</th><th>Barcode</th><th>HRID</th><th>Result</th></tr></thead>
+    <tbody id="results-body"></tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block wizard_footer %}
+<div id="review-footer" style="display: contents">
+  <a class="btn" href="./">Previous</a>
+  <span class="status">{{ rows | length }} row(s) will be created</span>
+  <button type="submit" form="review-form" class="btn" id="submit-btn">Submit to FOLIO</button>
+</div>
+<div id="results-footer" style="display: contents" hidden>
+  <span class="btn disabled" aria-disabled="true">Previous</span>
+  <a class="btn disabled" id="restart-btn" href="./">Load another file</a>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const CSRF = {{ csrf_token(request)|tojson }};
+  const FOLIO_URL = {{ folio_url|tojson }};
+
+  const entries = Array.from(document.querySelectorAll(".entry"));
+  const form = document.getElementById("review-form");
+
+  // The per-row dropdowns are loaded with only their selected option; the full lists are
+  // sent once, here, and put into a dropdown when someone opens it.
+  const ROW_OPTIONS = JSON.parse(document.getElementById("row-options").textContent);
+
+  function fillOptions(select) {
+    if (select.dataset.full === "1") return;
+    const current = select.value;
+    const options = document.createDocumentFragment();
+    ROW_OPTIONS[select.dataset.key].forEach((o) => options.appendChild(new Option(o.label, o.id)));
+    select.replaceChildren(options);
+    select.value = current;
+    select.dataset.full = "1";
+  }
+
+  // Show `id` in a row dropdown without building its whole list.
+  function setSelect(select, id) {
+    if (select.dataset.full === "1") { select.value = id; return; }
+    const o = ROW_OPTIONS[select.dataset.key].find((x) => x.id === id);
+    select.replaceChildren(new Option(o.label, o.id, true, true));
+  }
+
+  entries.forEach((entry) => {
+    entry.querySelectorAll("select[data-key]").forEach((select) => {
+      ["mousedown", "focus"].forEach((name) => select.addEventListener(name, () => fillOptions(select)));
+      select.addEventListener("change", () => {
+        select.dataset.locked = "1";  // no longer follows the default at the top
+      });
+    });
+    // typing in a row's own collection name stops it following the default at the top
+    entry.querySelector('[data-field="collection_name"]').addEventListener("input", (event) => {
+      event.target.dataset.locked = "1";
+    });
+  });
+
+  // The defaults at the top fill every row that is not locked (changed by hand, or whose
+  // value came from the spreadsheet and differs from the default).
+  document.querySelectorAll("select[data-default]").forEach((defaultSelect) => {
+    defaultSelect.addEventListener("change", () => {
+      if (defaultSelect.dataset.perRow !== "1") return;
+      entries.forEach((entry) => {
+        const select = entry.querySelector(`select[data-key="${defaultSelect.dataset.default}"]`);
+        if (select && select.dataset.locked !== "1" && select.value !== defaultSelect.value) {
+          setSelect(select, defaultSelect.value);
+        }
+      });
+    });
+  });
+  document.getElementById("default-collection").addEventListener("input", (event) => {
+    entries.forEach((entry) => {
+      const input = entry.querySelector('[data-field="collection_name"]');
+      if (input.dataset.locked !== "1") {
+        input.value = event.target.value;
+      }
+    });
+  });
+
+  function payloadFor(entry) {
+    const payload = {};
+    document.querySelectorAll("select[data-default]").forEach((s) => {
+      if (s.dataset.perRow !== "1") payload[s.dataset.default] = s.value;
+    });
+    entry.querySelectorAll("[data-field]").forEach((i) => { payload[i.dataset.field] = i.value.trim(); });
+    entry.querySelectorAll("select[data-key]").forEach((s) => { payload[s.dataset.key] = s.value; });
+    return payload;
+  }
+
+  async function createRow(payload) {
+    const response = await fetch("create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  }
+
+  function csvCell(value) {
+    return `"${String(value ?? "").replace(/"/g, '""')}"`;
+  }
+
+  const results = [];
+
+  function downloadList() {
+    const lines = ["hrid,title,barcode"];
+    results.filter((r) => r.status === "created").forEach((r) =>
+      lines.push([r.hrid, r.title, r.barcode].map(csvCell).join(","))
+    );
+    const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }));
+    link.download = `inventory_loader_${stamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(link.href);
+  }
+  document.getElementById("download-btn").addEventListener("click", downloadList);
+
+  function addResultRow(entry, result) {
+    const tr = document.createElement("tr");
+    tr.className = result.status;
+    const cell = (text) => { const td = document.createElement("td"); td.textContent = text ?? ""; tr.appendChild(td); return td; };
+    cell(entry.dataset.rowNumber);
+    cell(result.title);
+    cell(result.barcode);
+    const hridCell = cell("");
+    if (result.hrid) {
+      if (FOLIO_URL && result.instance_id) {
+        const a = document.createElement("a");
+        a.href = `${FOLIO_URL}/inventory/view/${result.instance_id}`;
+        a.target = "_blank";
+        a.textContent = result.hrid;
+        hridCell.appendChild(a);
+      } else {
+        hridCell.textContent = result.hrid;
+      }
+    }
+    if (result.status === "created") {
+      cell("Created instance, holdings and item");
+    } else if (result.status === "skipped") {
+      cell("Not sent: the upload was stopped after a failed row");
+    } else {
+      cell(`FAILED: ${result.error}` +
+        (result.instance_id ? ` (instance ${result.instance_id} was already created)` : ""));
+    }
+    document.getElementById("results-body").appendChild(tr);
+  }
+
+  function showResultsStep() {
+    document.querySelector(".stepper").dataset.step = "3";
+    document.getElementById("wizard-subtitle").textContent = "Creating records in FOLIO. Please keep this page open.";
+    document.getElementById("review-panel").hidden = true;
+    document.getElementById("review-footer").hidden = true;
+    document.getElementById("results-panel").hidden = false;
+    document.getElementById("results-footer").hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  // Sending stops after the first failed row and waits for a decision. A failure that has a
+  // common cause (a permission, a wrong payload) would otherwise leave one incomplete record
+  // behind for every remaining row.
+  const progress = document.getElementById("progress");
+  const pausedBox = document.getElementById("paused-box");
+  const subtitle = document.getElementById("wizard-subtitle");
+  let continueAfterFailure = false;
+  let resumeFrom = 0;
+  let stoppedAfterRow = null;
+
+  async function sendRow(entry) {
+    try {
+      return await createRow(payloadFor(entry));
+    } catch (error) {
+      return {
+        status: "failed", error: String(error), instance_id: null, hrid: null,
+        title: entry.querySelector('[data-field="title"]').value,
+        barcode: entry.querySelector('[data-field="barcode"]').value,
+      };
+    }
+  }
+
+  function finish() {
+    const count = (status) => results.filter((r) => r.status === status).length;
+    let text = `Done: ${count("created")} of ${entries.length} created, ${count("failed")} failed`;
+    if (count("skipped") > 0) text += `, ${count("skipped")} not sent`;
+    progress.textContent = text + ".";
+    subtitle.textContent = count("created") > 0
+      ? "Finished. The list of HRIDs, titles and barcodes was downloaded."
+      : "Finished. Nothing was created completely.";
+    document.getElementById("download-btn").disabled = false;
+    document.getElementById("restart-btn").classList.remove("disabled");
+    if (count("created") > 0) downloadList();
+  }
+
+  function pauseAfterFailure(entry, remaining) {
+    const rowNumber = entry.dataset.rowNumber;
+    stoppedAfterRow = rowNumber;
+    progress.textContent = `Paused: row ${rowNumber} failed. ${remaining} row(s) have not been sent yet.`;
+    subtitle.textContent = "Paused after a failed row. Nothing more is sent until you choose.";
+    document.getElementById("paused-text").textContent =
+      `Row ${rowNumber} failed (see the Result column; it may have left an instance and holdings ` +
+      `record behind). ${remaining} remaining row(s) have not been sent. If every row would fail ` +
+      `the same way, for example because of a permission or a setting, stop now: continuing would ` +
+      `leave more incomplete records.`;
+    document.getElementById("continue-btn").disabled = false;
+    document.getElementById("stop-btn").disabled = false;
+    pausedBox.hidden = false;
+  }
+
+  async function runFrom(start) {
+    pausedBox.hidden = true;
+    subtitle.textContent = "Creating records in FOLIO. Please keep this page open.";
+    for (let index = start; index < entries.length; index++) {
+      progress.textContent = `Creating ${index + 1} of ${entries.length}...`;
+      const result = await sendRow(entries[index]);
+      results.push(result);
+      addResultRow(entries[index], result);
+      const remaining = entries.length - index - 1;
+      if (result.status === "failed" && remaining > 0 && !continueAfterFailure) {
+        resumeFrom = index + 1;
+        pauseAfterFailure(entries[index], remaining);
+        return;
+      }
+    }
+    finish();
+  }
+
+  document.getElementById("continue-btn").addEventListener("click", () => {
+    document.getElementById("continue-btn").disabled = true;
+    document.getElementById("stop-btn").disabled = true;
+    continueAfterFailure = true;  // the choice is made once; later failures do not pause again
+    runFrom(resumeFrom);
+  });
+
+  document.getElementById("stop-btn").addEventListener("click", () => {
+    document.getElementById("continue-btn").disabled = true;
+    document.getElementById("stop-btn").disabled = true;
+    pausedBox.hidden = true;
+    for (let index = resumeFrom; index < entries.length; index++) {
+      const entry = entries[index];
+      const result = {
+        status: "skipped", error: null, instance_id: null, hrid: null,
+        title: entry.querySelector('[data-field="title"]').value,
+        barcode: entry.querySelector('[data-field="barcode"]').value,
+      };
+      results.push(result);
+      addResultRow(entry, result);
+    }
+    finish();
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();  // the browser has already checked the required fields
+    if (!confirm(`Create records for ${entries.length} rows in FOLIO?`)) return;
+    showResultsStep();
+    runFrom(0);
+  });
+</script>
+{% endblock %}
